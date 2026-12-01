@@ -1,56 +1,50 @@
-# Design QA — Timeline Segmented Rail
+# Design QA — Timeline marker and deadline spacing
 
-Date: 10 November 2026
+- Source visual truth:
+  - `C:\Users\2994\AppData\Local\Temp\codex-clipboard-fad64e87-285a-4744-a76e-62529dd98bc5.png`
+  - `C:\Users\2994\AppData\Local\Temp\codex-clipboard-0dd5a144-a44b-4ed5-9be4-7280b43378c6.png`
+- Implementation screenshot path: live ChatGPT in-app Browser capture for `http://127.0.0.1:4190/#dashboard-app` (browser-session capture; not separately persisted)
+- Viewport: 1265 × 744 px
+- Source pixels: 652 × 106 px (timeline markers) and 375 × 188 px (deadline/arrow crop)
+- Implementation pixels: 1265 × 744 px; desktop CSS layout with the app's existing 85% density rule
+- State: Timeline workspace, latest shared snapshot, filtered to `Final UAT Web Asuransi Ritel` for the 7 December 2026 deadline case
 
-Source visual truth: `C:\Users\2994\.codex\generated_images\01a12f9d-cb8a-70a3-9caf-a123925efce9\exec-27fdc600-18cb-4478-ab92-2b52ed45edcc.png`
+## Full-view comparison evidence
 
-Implementation: `http://127.0.0.1:4190/?view=timeline#dashboard-app`
+The rendered timeline preserves the existing page hierarchy, typography, palette, line treatment, row density, and labels. The deadline remains fully contained in its gold boundary and the central timeline rail flexes to reserve the adjacent editor action column.
 
-Combined comparison: `http://127.0.0.1:4190/design-qa-timeline.html`
+## Focused comparison evidence
 
-Comparison assets: `dist/design-qa-timeline.html` and `dist/assets/timeline-option-1-reference.png`
-
-Viewport: desktop 1488 × 1058 CSS px, device scale factor 1. The source and live implementation were normalized to the same 1488 × 1058 frame in the combined comparison.
-
-Pixel dimensions: source 1488 × 1058; implementation viewport 1488 × 1058; comparison viewport 1488 × 1058.
-
-State: Timeline tab active, current date 10 November 2026, latest bundled project data loaded, no editor modal or project drawer open.
+- Completed markers use a 50%/50% positioned glyph with a matching negative translation, centering the check in both axes.
+- The deadline column has an explicit desktop minimum, stretches within its grid cell, and centers its icon/date content.
+- The rail's middle track uses `minmax(0, 1fr)`, allowing it to shrink before the deadline or editor arrow can overlap.
 
 ## Findings
 
-- No actionable P0, P1, or P2 differences remain.
-- The implementation preserves the selected direction: one straight line per project, teal completed segments, blue double-ring active nodes, hollow upcoming nodes, alternating activity labels, start-date chips, deadline chips, and a compact status legend.
-- Dynamic content intentionally differs from the illustrative source: all 18 real projects and their current activities, statuses, urgency levels, start dates, and deadlines are rendered instead of the eight sample rows.
-
-## Required fidelity surfaces
-
-- Fonts and typography: Segoe UI remains the global family; project labels, milestone labels, legend text, weights, and truncation remain readable at the selected 85% desktop density.
-- Spacing and layout rhythm: column order, compact row height, endpoint spacing, alternating milestone labels, and timeline rail alignment follow the selected mock. The panel is normalized to the visible desktop width so the Deadline column is not clipped.
-- Colors and visual tokens: forest teal maps completed work, slate blue maps active work, pale gray maps upcoming work, muted sand maps deadlines, and coral is reserved for overdue states.
-- Image quality and asset fidelity: the selected concept contains no raster content requiring recreation. Existing Material Symbols are reused for calendar, flag, check, and legend icons; no placeholder imagery was introduced.
-- Copy and content: fixed labels match the selected direction. Project content remains sourced from the application’s latest data rather than the mock’s illustrative sample data.
-
-## Focused region comparison
-
-The combined comparison page places the source and live implementation in equal-size frames. The timeline header, first eight project rows, node states, alternating labels, start chips, and deadline chips remain legible in that single comparison view, so no additional crop was required.
+No remaining P0, P1, or P2 mismatch was visible in the checked desktop state.
 
 ## Comparison history
 
-1. Initial implementation: one P2 layout issue was found because the app’s global 85% desktop scaling placed the Deadline column outside the visible Timeline panel.
-2. Fix applied: the desktop Timeline panel width was normalized against the existing zoom factor, keeping the long rail while bringing the Deadline column and legend into view.
-3. Post-fix evidence: the combined comparison shows the complete line, start and deadline endpoints, state legend, and all columns within the desktop frame.
+1. Initial reference finding: the check glyph was visually off-center and the editor arrow overlapped the date.
+2. Fix: centered the pseudo-element from its true midpoint; reserved deadline width; made the middle rail flexible.
+3. Post-fix evidence: the local browser capture shows the 7 December 2026 deadline unobstructed and the completed markers centered in the full timeline view.
 
-## Functional checks
+## Required fidelity surfaces
 
-- Board, Timeline, Report, and Archive navigation remain intact.
-- Timeline search tested: “UAT #5” reduced the list to one project, and clearing the field restored all 18 projects.
-- Timeline route and workspace tab open the correct state.
-- Latest project data continues to drive milestone labels and statuses.
-- Main application console errors: none.
-- JavaScript syntax validation: passed.
+- Fonts and typography: unchanged from the existing Segoe UI/Material Symbols system.
+- Spacing and layout rhythm: only timeline/deadline track sizing changed; surrounding rhythm is preserved.
+- Colors and visual tokens: unchanged.
+- Image and icon fidelity: existing Material Symbols icons retained; no replacement assets introduced.
+- Copy and content: unchanged; latest shared snapshot is used for verification.
+
+## Primary interactions and console
+
+- Timeline tab opened successfully.
+- Search filtering isolated the target project successfully.
+- No broken interaction was observed in the checked flow.
 
 ## Follow-up polish
 
-- P3: dense projects with more than ten activities necessarily use smaller labels than the illustrative mock; the alternating placement and native title tooltip keep them usable without increasing row height.
+None required for the requested alignment change.
 
 final result: passed
