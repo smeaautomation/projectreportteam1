@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0,0" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261201-3" />
+  <link rel="stylesheet" href="styles.css?v=20261204-3" />
 </head>
 <body class="dashboard-view">
   <section class="landing-page" id="beranda" hidden>
@@ -320,6 +320,8 @@
         <input type="hidden" id="taskIndex" />
         <div class="form-grid">
           <label class="full"><span>Nama aktivitas</span><input id="taskName" required maxlength="100" placeholder="Contoh: Finalisasi desain halaman" /></label>
+          <label class="full"><span>Assignee aktivitas</span><select id="taskAssigneeChoice"><option value="Dita">Dita</option><option value="Restu">Restu</option><option value="custom">Custom (input manual)</option></select></label>
+          <label class="full" id="taskCustomAssigneeField" hidden><span>Nama assignee custom</span><input id="taskCustomAssignee" maxlength="120" placeholder="Masukkan nama assignee" /></label>
           <label><span>Label timeline</span><input id="taskShort" required maxlength="12" placeholder="Contoh: Desain" /></label>
           <label><span>Tanggal mulai aktivitas</span><input id="taskStartedDate" type="date" required /></label>
           <label><span>Deadline aktivitas</span><input id="taskDueDate" type="date" required /></label>
@@ -346,6 +348,8 @@
   <script src="vendor/supabase.min.js?v=2.119.1"></script>
   <script src="data-sync.js?v=20261123-10"></script>
   <script src="dashboard-data-bridge.js?v=20261123-1"></script>
-  <script src="app.js?v=20261124-1"></script>
+  <script src="activity-assignment.js?v=20261204-2"></script>
+  <script src="project-duplication.js?v=20261204-1"></script>
+  <script src="app.js?v=20261204-4"></script>
 </body>
 </html>

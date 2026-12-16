@@ -42,7 +42,7 @@ let weeklyObstacles = {};
 let editingObstaclesWeek = null;
 
 const addDays = (date, days) => { const d = new Date(date); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
-const task = (key, name, short, status, context, completedAt="", startedAt="", dueAt="") => ({ key, name, short, status, context, startedAt, dueAt, completedAt:status==="done"?completedAt:"" });
+const task = (key, name, short, status, context, completedAt="", startedAt="", dueAt="", assignee="") => ({ key, name, short, status, context, assignee, startedAt, dueAt, completedAt:status==="done"?completedAt:"" });
 const weeklyProjects = globalThis.TEAM1_PROJECT_DATA?.projects || [
   {
     id: "project-1791880366318", name: "Dokumentasi TC", owner: "Dita", category: "Web Automation",
@@ -156,7 +156,7 @@ const weeklyProjects = globalThis.TEAM1_PROJECT_DATA?.projects || [
 let projects = loadProjects();
 function normalizeCategory(category){ return CATEGORY_ALIASES[category] || "Others"; }
 function normalizeUrgency(urgency){ return URGENCY_ALIASES[urgency] || "Medium"; }
-function normalizeProjects(items){ return items.map(project=>({...project,category:normalizeCategory(project.category),urgency:normalizeUrgency(project.urgency||project.priority),tasks:(project.tasks||[]).map(item=>{const status=item.status==="blocked"?"active":Object.hasOwn(STATUS_VALUE,item.status)?item.status:"todo";const startedAt=typeof item.startedAt==="string"&&item.startedAt?item.startedAt:(project.start||"");const dueAt=typeof item.dueAt==="string"&&item.dueAt?item.dueAt:(project.end||"");return {...item,status,startedAt,dueAt,completedAt:status==="done"&&typeof item.completedAt==="string"?item.completedAt:""};})})); }
+function normalizeProjects(items){ return items.map(project=>({...project,category:normalizeCategory(project.category),urgency:normalizeUrgency(project.urgency||project.priority),tasks:(project.tasks||[]).map(item=>{const status=item.status==="blocked"?"active":Object.hasOwn(STATUS_VALUE,item.status)?item.status:"todo";const startedAt=typeof item.startedAt==="string"&&item.startedAt?item.startedAt:(project.start||"");const dueAt=typeof item.dueAt==="string"&&item.dueAt?item.dueAt:(project.end||"");return ActivityAssignment.normalizeTaskAssignee({...item,status,startedAt,dueAt,completedAt:status==="done"&&typeof item.completedAt==="string"?item.completedAt:""},project.owner);})})); }
 function isResetSnapshot(items){ const resetIds=new Set(["team1-calculator","team1-book","team1-retail-web","team1-operations"]); return items.length===resetIds.size&&items.every(item=>resetIds.has(item.id)); }
 function loadProjects(){
   try {
@@ -369,7 +369,10 @@ function projectRow(project,index){
       <div class="timeline-steps ${displayTasks.length>6?'timeline-dense':''}" aria-label="Aktivitas ${escapeHTML(project.name)}">${timeline}</div>
       <div class="timeline-boundary project-deadline ${deadlineTone}"><span class="material-symbols-rounded" aria-hidden="true">flag</span><strong>${project.end?formatDate(project.end):"-"}</strong></div>
     </div>
-    <button class="more-btn" data-open-project="${safeProjectId}" aria-label="Buka detail ${escapeHTML(project.name)}"><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></button>
+    <div class="project-actions">
+      <button class="project-duplicate-btn" type="button" data-duplicate-project="${safeProjectId}" aria-label="Duplikasi project ${escapeHTML(project.name)}" title="Duplikasi project"><span class="material-symbols-rounded" aria-hidden="true">content_copy</span></button>
+      <button class="more-btn" type="button" data-open-project="${safeProjectId}" aria-label="Buka detail ${escapeHTML(project.name)}"><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></button>
+    </div>
   </article>`;
 }
 
@@ -412,6 +415,18 @@ function duplicateTask(projectId,taskKey){
   saveProjects();render();openDrawer(projectId);showToast(`Aktivitas “${source.name}” berhasil diduplikasi.`);
 }
 
+function duplicateProject(projectId){
+  if(!requireEditor())return false;
+  const sourceIndex=projects.findIndex(project=>project.id===projectId);
+  if(sourceIndex<0)return false;
+  const source=projects[sourceIndex];
+  const copy=ProjectDuplication.duplicateProjectSnapshot(source,{existingNames:projects.map(project=>project.name)});
+  projects.splice(sourceIndex+1,0,copy);
+  saveProjects();render();showToast(`Project “${source.name}” berhasil diduplikasi.`);
+  requestAnimationFrame(()=>document.querySelector(`[data-duplicate-project="${CSS.escape(copy.id)}"]`)?.focus());
+  return true;
+}
+
 function reportPolicyEntryMarkup(weekEnding){
   const {count,isExample}=policyCountFor(weekEnding);
   return `<li class="weekly-report-project weekly-report-policy">
@@ -439,13 +454,16 @@ function renderWeeklyReportSection({listId, periodId, period, dateFor, includePo
 
   document.getElementById(listId).innerHTML=[...days].sort(([a],[b])=>a.localeCompare(b)).map(([date,dateProjects])=>{
     const entries=[...dateProjects].sort(([a],[b])=>a.name.localeCompare(b.name,"id")).map(([project,tasks])=>{
-      const names=tasks.map(task=>task.name).sort((a,b)=>a.localeCompare(b,"id"));
+      const reportTasks=[...tasks].sort((a,b)=>a.name.localeCompare(b.name,"id"));
+      const taskMarkup=task=>{
+        const assignee=task.assignee||project.owner||"Belum ditentukan";
+        return `<span class="weekly-report-task-name">${escapeHTML(task.name)}</span><span class="weekly-report-task-pic">PIC: <strong>${escapeHTML(assignee)}</strong></span>`;
+      };
       return `<li class="weekly-report-project">
         <h3>${escapeHTML(project.name)}</h3>
-        <p class="weekly-report-pic">PIC: <strong>${escapeHTML(project.owner||"Belum ditentukan")}</strong></p>
-        ${names.length===1
-          ? `<p class="weekly-report-task-copy">Subtask: ${escapeHTML(names[0])}</p>`
-          : `<p class="weekly-report-task-copy">Subtask</p><ul class="weekly-report-tasks">${names.map(name=>`<li>${escapeHTML(name)}</li>`).join("")}</ul>`}
+        ${reportTasks.length===1
+          ? `<p class="weekly-report-task-copy weekly-report-task-single"><span>Subtask:</span>${taskMarkup(reportTasks[0])}</p>`
+          : `<p class="weekly-report-task-copy">Subtask</p><ul class="weekly-report-tasks">${reportTasks.map(task=>`<li>${taskMarkup(task)}</li>`).join("")}</ul>`}
       </li>`;
     }).join("");
     const policy=includePolicy&&date===period.end?reportPolicyEntryMarkup(date):"";
@@ -497,13 +515,13 @@ function renderDistribution(){
   document.getElementById("distributionLegend").innerHTML=Object.entries(counts).map(([label,value])=>`<div class="legend-item"><i style="background:${colors[label]}"></i><span>${label}</span><strong>${value}</strong></div>`).join("");
 }
 
-function createDefaultTasks(startedAt=todayISO(),dueAt=addDays(new Date(),7)){
+function createDefaultTasks(startedAt=todayISO(),dueAt=addDays(new Date(),7),assignee=""){
   return [
-    task("planning","Perencanaan dan ruang lingkup","Plan","todo","Project baru","",startedAt,dueAt),
-    task("design","Desain solusi","Desain","todo","Project baru","",startedAt,dueAt),
-    task("development","Implementasi","Build","todo","Project baru","",startedAt,dueAt),
-    task("testing","Pengujian","Test","todo","Project baru","",startedAt,dueAt),
-    task("final","Finalisasi","Final","todo","Project baru","",startedAt,dueAt)
+    task("planning","Perencanaan dan ruang lingkup","Plan","todo","Project baru","",startedAt,dueAt,assignee),
+    task("design","Desain solusi","Desain","todo","Project baru","",startedAt,dueAt,assignee),
+    task("development","Implementasi","Build","todo","Project baru","",startedAt,dueAt,assignee),
+    task("testing","Pengujian","Test","todo","Project baru","",startedAt,dueAt,assignee),
+    task("final","Finalisasi","Final","todo","Project baru","",startedAt,dueAt,assignee)
   ];
 }
 
@@ -728,6 +746,10 @@ function openTaskModal(projectId,index=null){
   document.getElementById("taskModalTitle").textContent=item?"Edit aktivitas":"Tambah aktivitas";
   document.getElementById("deleteTaskBtn").hidden=!item;
   document.getElementById("taskName").value=item?.name||"";
+  const assigneeState=ActivityAssignment.assigneeEditorState(item?.assignee,project.owner);
+  document.getElementById("taskAssigneeChoice").value=assigneeState.choice;
+  document.getElementById("taskCustomAssignee").value=assigneeState.customValue;
+  syncTaskAssigneeField();
   document.getElementById("taskShort").value=item?.short||"";
   document.getElementById("taskStartedDate").value=item?.startedAt||todayISO();
   document.getElementById("taskDueDate").value=item?.dueAt||project.end||addDays(new Date(),7);
@@ -738,6 +760,14 @@ function openTaskModal(projectId,index=null){
   setTimeout(()=>document.getElementById("taskName").focus(),50);
 }
 function closeTaskModal(){document.getElementById("taskModal").hidden=true;}
+function syncTaskAssigneeField(){
+  const choice=document.getElementById("taskAssigneeChoice").value;
+  const field=document.getElementById("taskCustomAssigneeField");
+  const input=document.getElementById("taskCustomAssignee");
+  const custom=choice==="custom";
+  field.hidden=!custom; input.disabled=!custom; input.required=custom;
+  if(!custom)input.value="";
+}
 function syncTaskCompletedDateField(autoFill=true){
   const field=document.getElementById("taskCompletedDateField");
   const input=document.getElementById("taskCompletedDate");
@@ -757,7 +787,7 @@ function openDrawer(id){
     <div class="drawer-meta"><div><span>PIC</span><strong>${escapeHTML(project.owner)}</strong></div><div><span>Target</span><strong>${formatDate(project.end)}</strong></div><div><span>Status</span><strong>${stateOf(project)}</strong></div></div>
     <p class="drawer-source-note"><strong>Sumber:</strong> ${escapeHTML(project.source || "Input dashboard")} • Snapshot 29 September 2026. Status dan detail aktivitas dapat diperbarui langsung dari daftar di bawah.</p>
     <div class="stage-heading"><div><h3>Aktivitas</h3><span>Edit status atau detail setiap aktivitas</span></div><button class="task-add-btn" data-add-task="${safeProjectId}">＋ Tambah Aktivitas</button></div>
-    <div class="stage-list" data-task-list="${safeProjectId}">${(project.tasks||[]).map((item,index)=>`<div class="stage-item ${item.status}" data-task-key="${escapeHTML(item.key)}" data-project="${safeProjectId}"><div class="stage-order"><button class="task-drag-handle" type="button" draggable="true" data-reorder-task="${escapeHTML(item.key)}" data-project="${safeProjectId}" aria-label="Ubah urutan aktivitas ${escapeHTML(item.name)}" title="Tarik untuk mengubah urutan"><span class="material-symbols-rounded" aria-hidden="true">drag_indicator</span></button><div class="stage-number">${item.status==='done'?'✓':index+1}</div></div><div class="stage-copy"><h4>${escapeHTML(item.name)}</h4><p>Kontribusi ${Math.round(100/project.tasks.length)}%</p><div class="activity-dates"><label class="activity-date-editor start-date-editor"><span><span class="material-symbols-rounded" aria-hidden="true">play_circle</span>Tanggal mulai</span><input class="activity-start-date-input" type="date" value="${item.startedAt||project.start||''}" data-project="${safeProjectId}" data-task-index="${index}" aria-label="Tanggal mulai ${escapeHTML(item.name)}" /></label><label class="activity-date-editor deadline-date-editor"><span><span class="material-symbols-rounded" aria-hidden="true">event</span>Deadline</span><input class="activity-deadline-input" type="date" value="${item.dueAt||project.end||''}" data-project="${safeProjectId}" data-task-index="${index}" aria-label="Deadline ${escapeHTML(item.name)}" /></label>${item.status==='done'?`<label class="activity-date-editor completion-date-editor ${item.completedAt?'':'missing'}"><span><span class="material-symbols-rounded" aria-hidden="true">event_available</span>Tanggal selesai</span><input class="completion-date-input" type="date" value="${item.completedAt||''}" data-project="${safeProjectId}" data-task-index="${index}" aria-label="Tanggal penyelesaian ${escapeHTML(item.name)}" /></label>`:''}</div></div><div class="stage-controls"><select class="stage-select" data-project="${safeProjectId}" data-task-index="${index}" aria-label="Status ${escapeHTML(item.name)}"><option value="done" ${item.status==='done'?'selected':''}>Done</option><option value="active" ${item.status==='active'?'selected':''}>On going</option><option value="todo" ${item.status==='todo'?'selected':''}>Not Started</option></select><button class="task-duplicate-btn" data-duplicate-task="${escapeHTML(item.key)}" data-project="${safeProjectId}" aria-label="Duplikasi aktivitas ${escapeHTML(item.name)}" title="Duplikasi aktivitas"><span class="material-symbols-rounded" aria-hidden="true">content_copy</span></button><button class="task-edit-btn" data-edit-task="${index}" data-project="${safeProjectId}" aria-label="Edit aktivitas ${escapeHTML(item.name)}" title="Edit aktivitas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-.7 4.7L8 20l10.8-10.8a2.1 2.1 0 0 0-3-3L4 16Z"/><path d="m14.5 7.5 3 3"/></svg></button></div></div>`).join("")}</div>
+    <div class="stage-list" data-task-list="${safeProjectId}">${(project.tasks||[]).map((item,index)=>`<div class="stage-item ${item.status}" data-task-key="${escapeHTML(item.key)}" data-project="${safeProjectId}"><div class="stage-order"><button class="task-drag-handle" type="button" draggable="true" data-reorder-task="${escapeHTML(item.key)}" data-project="${safeProjectId}" aria-label="Ubah urutan aktivitas ${escapeHTML(item.name)}" title="Tarik untuk mengubah urutan"><span class="material-symbols-rounded" aria-hidden="true">drag_indicator</span></button><div class="stage-number">${item.status==='done'?'✓':index+1}</div></div><div class="stage-copy"><h4>${escapeHTML(item.name)}</h4><p>Kontribusi ${Math.round(100/project.tasks.length)}%</p><p class="activity-assignee"><span class="material-symbols-rounded" aria-hidden="true">person</span>Assignee: <strong>${escapeHTML(item.assignee||project.owner||"Belum ditentukan")}</strong></p><div class="activity-dates"><label class="activity-date-editor start-date-editor"><span><span class="material-symbols-rounded" aria-hidden="true">play_circle</span>Tanggal mulai</span><input class="activity-start-date-input" type="date" value="${item.startedAt||project.start||''}" data-project="${safeProjectId}" data-task-index="${index}" aria-label="Tanggal mulai ${escapeHTML(item.name)}" /></label><label class="activity-date-editor deadline-date-editor"><span><span class="material-symbols-rounded" aria-hidden="true">event</span>Deadline</span><input class="activity-deadline-input" type="date" value="${item.dueAt||project.end||''}" data-project="${safeProjectId}" data-task-index="${index}" aria-label="Deadline ${escapeHTML(item.name)}" /></label>${item.status==='done'?`<label class="activity-date-editor completion-date-editor ${item.completedAt?'':'missing'}"><span><span class="material-symbols-rounded" aria-hidden="true">event_available</span>Tanggal selesai</span><input class="completion-date-input" type="date" value="${item.completedAt||''}" data-project="${safeProjectId}" data-task-index="${index}" aria-label="Tanggal penyelesaian ${escapeHTML(item.name)}" /></label>`:''}</div></div><div class="stage-controls"><select class="stage-select" data-project="${safeProjectId}" data-task-index="${index}" aria-label="Status ${escapeHTML(item.name)}"><option value="done" ${item.status==='done'?'selected':''}>Done</option><option value="active" ${item.status==='active'?'selected':''}>On going</option><option value="todo" ${item.status==='todo'?'selected':''}>Not Started</option></select><button class="task-duplicate-btn" data-duplicate-task="${escapeHTML(item.key)}" data-project="${safeProjectId}" aria-label="Duplikasi aktivitas ${escapeHTML(item.name)}" title="Duplikasi aktivitas"><span class="material-symbols-rounded" aria-hidden="true">content_copy</span></button><button class="task-edit-btn" data-edit-task="${index}" data-project="${safeProjectId}" aria-label="Edit aktivitas ${escapeHTML(item.name)}" title="Edit aktivitas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-.7 4.7L8 20l10.8-10.8a2.1 2.1 0 0 0-3-3L4 16Z"/><path d="m14.5 7.5 3 3"/></svg></button></div></div>`).join("")}</div>
     ${(project.tasks||[]).length?"":'<div class="empty-task-state">Belum ada aktivitas. Klik “Tambah Aktivitas” untuk memulai.</div>'}
     <div class="danger-zone"><button class="secondary-btn" data-edit-project="${safeProjectId}">Edit informasi</button><button class="danger-btn" data-delete-project="${safeProjectId}">Hapus project</button></div>`;
   document.getElementById("detailDrawer").hidden=false;
@@ -913,7 +943,8 @@ document.getElementById("projectForm").addEventListener("submit",event=>{
   if(new Date(end)<new Date(start)){showToast("Target selesai harus setelah tanggal mulai.");return;}
   const editId=document.getElementById("projectId").value;
   const old=projects.find(project=>project.id===editId);
-  const project={id:editId || `project-${Date.now()}`,name:document.getElementById("projectName").value.trim(),owner:document.getElementById("projectOwner").value.trim(),category:document.getElementById("projectCategory").value,start,end,urgency:document.getElementById("projectUrgency").value,source:old?.source || "Input dashboard",tasks:old?.tasks || createDefaultTasks(start,end)};
+  const owner=document.getElementById("projectOwner").value.trim();
+  const project={id:editId || `project-${Date.now()}`,name:document.getElementById("projectName").value.trim(),owner,category:document.getElementById("projectCategory").value,start,end,urgency:document.getElementById("projectUrgency").value,source:old?.source || "Input dashboard",tasks:old?.tasks || createDefaultTasks(start,end,owner)};
   if(old) projects=projects.map(item=>item.id===editId?project:item); else projects.unshift(project);
   saveProjects();closeModal();render();showToast(old ? "Informasi project diperbarui." : `Project “${project.name}” berhasil dibuat.`);setTimeout(()=>openDrawer(project.id),350);
 });
@@ -927,12 +958,14 @@ document.getElementById("taskForm").addEventListener("submit",event=>{
   const index=indexValue===""?null:Number(indexValue);
   const previous=index===null?null:project.tasks[index];
   const status=document.getElementById("taskStatus").value;
+  const assignee=ActivityAssignment.resolveAssignee(document.getElementById("taskAssigneeChoice").value,document.getElementById("taskCustomAssignee").value);
   const startedAt=document.getElementById("taskStartedDate").value;
   const dueAt=document.getElementById("taskDueDate").value;
   const completedAt=status==="done"?document.getElementById("taskCompletedDate").value:"";
   if(dueAt<startedAt){showToast("Deadline aktivitas tidak boleh lebih awal dari tanggal mulai.");return;}
   if(completedAt&&completedAt<startedAt){showToast("Tanggal penyelesaian tidak boleh lebih awal dari tanggal mulai aktivitas.");return;}
-  const activity={key:previous?.key||`activity-${Date.now()}`,name:document.getElementById("taskName").value.trim(),short:document.getElementById("taskShort").value.trim(),status,context:previous?.context||"",startedAt,dueAt,completedAt};
+  if(!assignee){showToast("Nama assignee custom wajib diisi.");return;}
+  const activity={key:previous?.key||`activity-${Date.now()}`,name:document.getElementById("taskName").value.trim(),short:document.getElementById("taskShort").value.trim(),status,context:previous?.context||"",assignee,startedAt,dueAt,completedAt};
   if(index===null)project.tasks.push(activity);else project.tasks[index]=activity;
   saveProjects();closeTaskModal();render();openDrawer(projectId);showToast(index===null?"Aktivitas berhasil ditambahkan.":"Aktivitas berhasil diperbarui.");
 });
@@ -945,7 +978,12 @@ document.getElementById("deleteTaskBtn").addEventListener("click",()=>{
   if(confirm(`Hapus aktivitas “${item.name}”?`)){project.tasks.splice(index,1);saveProjects();closeTaskModal();render();openDrawer(projectId);showToast("Aktivitas dihapus.");}
 });
 
-document.getElementById("projectList").addEventListener("click",event=>{const button=event.target.closest("[data-open-project]");if(button)openDrawer(button.dataset.openProject);});
+document.getElementById("projectList").addEventListener("click",event=>{
+  const duplicate=event.target.closest("[data-duplicate-project]");
+  if(duplicate){duplicateProject(duplicate.dataset.duplicateProject);return;}
+  const button=event.target.closest("[data-open-project]");
+  if(button)openDrawer(button.dataset.openProject);
+});
 document.getElementById("projectList").addEventListener("dragstart",event=>{
   const handle=event.target.closest(".drag-handle");
   if(!handle||location.hash!=="#project"||!requireEditor()){event.preventDefault();return;}
@@ -990,6 +1028,7 @@ document.getElementById("projectList").addEventListener("keydown",event=>{
   }
 });
 document.getElementById("taskStatus").addEventListener("change",()=>syncTaskCompletedDateField(true));
+document.getElementById("taskAssigneeChoice").addEventListener("change",syncTaskAssigneeField);
 document.getElementById("drawerContent").addEventListener("change",event=>{
   if(event.target.matches(".activity-start-date-input,.activity-deadline-input,.completion-date-input,.stage-select")&&!requireEditor())return;
   if(event.target.matches(".activity-start-date-input")){

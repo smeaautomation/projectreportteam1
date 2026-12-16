@@ -46,6 +46,7 @@ function validateTask(task, projectId, taskKeys, index) {
   validateString(task.name, `${prefix} name`, { max: 300 });
   validateString(task.short ?? "", `${prefix} short`, { required: false, max: 120 });
   validateString(task.context ?? "", `${prefix} context`, { required: false, max: 2000 });
+  validateString(task.assignee ?? "", `${prefix} assignee`, { required: false, max: 120 });
   if (!new Set(["todo", "active", "done"]).has(task.status)) fail(`${prefix} task status is invalid`);
   validateDate(task.startedAt, `${prefix} task startedAt`);
   validateDate(task.dueAt, `${prefix} task dueAt`);

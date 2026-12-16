@@ -84,6 +84,13 @@ test("rejects strings beyond their field limits", () => {
   );
 });
 
+test("rejects an activity assignee beyond the supported length", () => {
+  assert.throws(
+    () => validateSnapshot([validProject({ tasks: [{ ...validProject().tasks[0], assignee: "x".repeat(121) }] })]),
+    /assignee exceeds/i,
+  );
+});
+
 test("rejects a serialized snapshot larger than the fixed one megabyte limit", () => {
   const tasks = Array.from({ length: 600 }, (_, index) => ({
     ...validProject().tasks[0],

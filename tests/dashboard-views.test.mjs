@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
-const files = await Promise.all(["data-sync.js", "dashboard-data-bridge.js", "app.js"].map(async (file) => ({
+const files = await Promise.all(["data-sync.js", "dashboard-data-bridge.js", "activity-assignment.js", "app.js"].map(async (file) => ({
   file,
   source: await readFile(new URL(`../dist/${file}`, import.meta.url), "utf8"),
 })));
@@ -85,6 +85,13 @@ test("uses the three project stages and places projects from retired columns by 
   assert.match(done, /Proyek rampung/);
 });
 
+test("offers a duplicate action on every project row", async () => {
+  const dashboard = await renderDashboard();
+  const rows = dashboard.get("projectList").innerHTML;
+  assert.equal((rows.match(/data-duplicate-project=/g) || []).length, boardProjects.length);
+  assert.match(rows, /aria-label="Duplikasi project Proyek prioritas"/);
+});
+
 test("uses the WIB week boundary and distinguishes zero from missing counts", async () => {
   const now = "2026-11-22T17:00:00Z";
   const board = await renderBoard({ now, counts: { "2026-11-16": 22, "2026-11-23": 0 } });
@@ -141,17 +148,40 @@ test("renders completions and targets by date, with the matching policy total on
 
   const completed = report.get("weeklyResultSummary").innerHTML;
   assert.deepEqual([...completed.matchAll(/<time datetime="([^"]+)"/g)].map((match) => match[1]), ["2026-11-17", "2026-11-23"]);
-  assert.match(completed, /Project A &amp; Tim[\s\S]*?PIC: <strong>Dita<\/strong>[\s\S]*?Selesai pada Selasa awal[\s\S]*?Selesai pada Senin akhir/);
+  assert.match(completed, /Project A &amp; Tim[\s\S]*?Selesai pada Selasa awal[\s\S]*?PIC: <strong>Dita<\/strong>/);
+  assert.match(completed, /Selesai pada Senin akhir[\s\S]*?PIC: <strong>Dita<\/strong>/);
   assert.match(completed, /datetime="2026-11-23"[\s\S]*?Entry Data Polis[\s\S]*?PIC: <strong>Restu<\/strong>[\s\S]*?Total 50 Polis/);
   assert.equal(completed.match(/Entry Data Polis/g)?.length, 1);
   assert.doesNotMatch(completed, /sebelum periode|setelah periode|Tanpa tanggal selesai|Deadline sebelum target/);
 
   const targets = report.get("weeklyCarryOver").innerHTML;
   assert.deepEqual([...targets.matchAll(/<time datetime="([^"]+)"/g)].map((match) => match[1]), ["2026-11-24", "2026-11-25", "2026-11-30"]);
-  assert.match(targets, /Project A &amp; Tim[\s\S]*?PIC: <strong>Dita<\/strong>[\s\S]*?Target pada Selasa awal/);
-  assert.match(targets, /Project B[\s\S]*?PIC: <strong>Restu<\/strong>[\s\S]*?Target pada Senin akhir/);
+  assert.match(targets, /Project A &amp; Tim[\s\S]*?Target pada Selasa awal[\s\S]*?PIC: <strong>Dita<\/strong>/);
+  assert.match(targets, /Project B[\s\S]*?Target pada Senin akhir[\s\S]*?PIC: <strong>Restu<\/strong>/);
   assert.equal(targets.match(/Subtask target \d/g)?.length, 7);
   assert.doesNotMatch(targets, /sebelum target|setelah target|Selesai setelah periode|Entry Data Polis/);
+});
+
+test("shows each report subtask PIC from its assignee instead of the project owner", async () => {
+  const projects = [{
+    id: "report-assignees", name: "Project dengan beberapa PIC", owner: "Dita", start: "2026-11-01", end: "2026-12-10",
+    tasks: [
+      { key: "done-restu", name: "Review Restu", assignee: "Restu", status: "done", completedAt: "2026-11-20", dueAt: "2026-11-20" },
+      { key: "done-custom", name: "Review Sari", assignee: "Sari Wulandari", status: "done", completedAt: "2026-11-20", dueAt: "2026-11-20" },
+      { key: "target-dita", name: "Target Dita", assignee: "Dita", status: "active", dueAt: "2026-11-26" },
+      { key: "target-fallback", name: "Target tanpa assignee lama", status: "todo", dueAt: "2026-11-26" },
+    ],
+  }];
+  const report = await renderDashboard({ projects, view: "report" });
+
+  const completed = report.get("weeklyResultSummary").innerHTML;
+  assert.match(completed, /Review Restu[\s\S]*?PIC: <strong>Restu<\/strong>/);
+  assert.match(completed, /Review Sari[\s\S]*?PIC: <strong>Sari Wulandari<\/strong>/);
+  assert.doesNotMatch(completed, /<h3>Project dengan beberapa PIC<\/h3>\s*<p class="weekly-report-pic">/);
+
+  const targets = report.get("weeklyCarryOver").innerHTML;
+  assert.match(targets, /Target Dita[\s\S]*?PIC: <strong>Dita<\/strong>/);
+  assert.match(targets, /Target tanpa assignee lama[\s\S]*?PIC: <strong>Dita<\/strong>/);
 });
 
 test("renders only the obstacle note for the report period as plain multiline text", async () => {
